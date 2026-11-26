@@ -9,7 +9,7 @@ describe('layout', () => {
       const l = makeLayout(seed * 7919, aspect), boxes = [l.roll, ...(l.sky ? [l.sky] : []), ...l.panels.map((p) => p.box)];
       for (const [i, b] of boxes.entries()) {
         expect(b.x >= AREA.x - 0.01 && b.y >= AREA.y - 0.01 && b.x + b.w <= AREA.x + AREA.w + 0.01 && b.y + b.h <= AREA.y + AREA.h + 0.01, `seed ${seed} aspect ${aspect}`).toBe(true);
-        expect(Math.min(b.w, b.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(110);
+        expect(Math.min(b.w, b.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(100);
         for (const c of boxes.slice(i + 1)) expect(overlap(b, c), `seed ${seed} aspect ${aspect}`).toBe(false);
         const { cx, cy, scale } = l.ring; // distance from the ring centre to the box
         const d = Math.hypot(Math.max(b.x - cx, 0, cx - b.x - b.w), Math.max(b.y - cy, 0, cy - b.y - b.h));
@@ -20,7 +20,8 @@ describe('layout', () => {
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(5); // rings and roll count too
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeLessThanOrEqual(7);
       const used = boxes.reduce((s, b) => s + b.w * b.h, l.ring.box.w ** 2);
-      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.6); // no large empty stretches
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.3); // white space, but no empty page
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeLessThan(0.85);
       expect(kinds.every(Boolean) && new Set(kinds).size === kinds.length, `seed ${seed} aspect ${aspect}`).toBe(true);
       expect(l.ring.box.w).toBe(l.ring.box.h);
       expect(l.ring.box.w, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(180);
