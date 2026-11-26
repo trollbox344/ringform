@@ -55,32 +55,34 @@ export function makeLayout(seed: number, aspect?: number): Layout {
   const left = rand() < 0.5;
   if (ratio && ratio < 0.9) {
     // Portrait at one edge; beside it a few small panels over the piano roll.
-    const h = Math.min(between(560, 780), 400 / ratio), w = h * ratio, sideX = left ? AREA.x + w + 40 : AREA.x, sideW = AREA.w - w - 40;
-    const top = Math.min(minis - 1, int(1, 2)), topH = between(120, 170), cols = Math.min(4, Math.floor((sideW - (top - 1) * TIGHT + COL_GAP) / (col + COL_GAP) / top));
+    const maxH = Math.min(950, 520 / ratio), h0 = Math.min(between(560, 700), maxH); // the image is at most 520 wide
+    const top = Math.max(0, Math.min(minis - 2, int(1, 2))), topH = top ? between(130, 180) : -30; // leave two for the rings and the strip
     minis -= top;
-    biggest = w * h;
-    hero = { h, build: (y) => {
+    biggest = Math.max(h0 * ratio * h0, (AREA.w - 520 - 40) * (h0 - topH - 30)); // the roll beside it is large too
+    hero = { h: h0, grow: maxH - h0, build: (y, h) => {
+      const w = h * ratio, sideX = left ? AREA.x + w + 40 : AREA.x, sideW = AREA.w - w - 40;
+      const cols = top && Math.floor((sideW - (top - 1) * TIGHT + COL_GAP) / (col + COL_GAP) / top);
       sky = { x: left ? AREA.x : AREA.x + AREA.w - w, y, w, h };
       row(left ? sideX : sideX + sideW - top * span(cols) - (top - 1) * TIGHT, y, top, cols, topH);
       roll = { x: sideX, y: y + topH + 30, w: sideW, h: h - topH - 30 };
     } };
   } else if (ratio) {
     // Landscape across the top, unless very wide; maybe a small cluster beside it.
-    const wide = ratio > 3.2, w = wide ? AREA.w : Math.min(span(int(6, 8)), between(380, 460) * ratio), h = w / ratio;
-    const side = wide ? 0 : Math.min(minis - 1, int(0, 2), Math.floor((h + TIGHT) / (100 + TIGHT))), // each at least 100 tall
-      sideCols = Math.min(4, Math.floor((AREA.w - w - 40 + COL_GAP) / (col + COL_GAP)));
+    const wide = ratio > 3.2, w = wide ? AREA.w : Math.min(span(int(7, 9)), between(400, 480) * ratio), h = w / ratio;
+    const side = wide ? 0 : Math.min(Math.max(0, minis - 2), int(0, 2), Math.floor((h + TIGHT) / (100 + TIGHT))), // each at least 100 tall
+      sideCols = Math.floor((AREA.w - w - 30 + COL_GAP) / (col + COL_GAP));
     minis -= side;
     biggest = w * h;
     hero = { h, build: (y) => {
       sky = { x: left ? AREA.x : AREA.x + AREA.w - w, y, w, h };
-      if (side) column(left ? AREA.x + AREA.w - span(sideCols) : AREA.x, y, span(sideCols), Math.min(h, side * between(130, 180)), side);
+      if (side) column(left ? AREA.x + AREA.w - span(sideCols) : AREA.x, y, span(sideCols), h, side);
     } };
   } else {
     // No image: a lead panel, sometimes next to the sky strip.
-    const cols = int(6, 8), h = between(300, 420), strip = rand() < 0.4;
+    const cols = int(7, 9), h0 = between(340, 440), strip = rand() < 0.4;
     minis -= 1;
-    biggest = span(cols) * h;
-    hero = { h, build: (y) => {
+    biggest = span(cols) * h0;
+    hero = { h: h0, grow: 160, build: (y, h) => {
       const lead = { x: left ? AREA.x : AREA.x + AREA.w - span(cols), y, w: span(cols), h };
       place(lead);
       if (strip) sky = { x: left ? lead.x + lead.w + COL_GAP : lead.x - COL_GAP - span(2), y, w: span(2), h };
@@ -88,38 +90,44 @@ export function makeLayout(seed: number, aspect?: number): Layout {
   }
   blocks.push(hero);
   if (!(ratio && ratio < 0.9)) {
-    const cols = int(9, 12), h = between(220, 290), x = rand() < 0.5 ? AREA.x : at(12 - cols);
+    const cols = int(10, 12), h = between(240, 300), x = rand() < 0.5 ? AREA.x : at(12 - cols);
     biggest = Math.max(biggest, span(cols) * h);
-    rollBlock = { h, grow: 90, build: (y, h) => { roll = { x, y, w: span(cols), h }; } };
+    rollBlock = { h, grow: 160, build: (y, h) => { roll = { x, y, w: span(cols), h }; } };
     blocks.push(rollBlock);
   }
   // The rings with a tight cluster beside them; whatever small panels are left form a strip.
   const size = Math.min(between(330, 430), 0.95 * Math.sqrt(biggest), 440);
   const most = Math.min(3, Math.floor((size + TIGHT) / (100 + TIGHT))); // cluster boxes stay at least 100 tall
-  const cluster = Math.max(minis - 3, Math.min(most, minis, int(minis >= 2 ? 1 : minis, Math.min(most, minis))));
+  // Two or more left: at least one goes to the strip, which can grow to fill the page.
+  const cluster = Math.max(minis - 3, Math.min(most, minis >= 2 ? minis - 1 : minis, int(minis >= 2 ? 1 : minis, Math.min(most, minis))));
   const strip = minis - cluster; // at most 3
   const ringCol = int(0, 1), ringLeft = rand() < 0.5;
-  blocks.push({ h: size, build: (y) => {
+  // A taller row keeps the rings centred and makes the cluster beside them taller.
+  blocks.push({ h: size, grow: 200, build: (y, rowH) => {
     const x = ringLeft ? at(ringCol) : AREA.x + AREA.w - size - ringCol * (col + COL_GAP);
-    ring = { x, y, w: size, h: size };
+    ring = { x, y: y + (rowH - size) / 2, w: size, h: size };
     if (!cluster) return;
-    const cols = int(3, 5), w = span(cols), gap = between(40, 90), h = cluster === 1 ? size * between(0.5, 0.8) : size;
-    const cx = ringLeft ? x + size + gap : x - gap - w, cy = y + (cluster === 1 && rand() < 0.5 ? size - h : 0);
+    const gap = between(30, 50), w = AREA.w - size - ringCol * (col + COL_GAP) - gap, h = cluster === 1 ? rowH * between(0.6, 0.9) : rowH; // fills the rest of the row
+    const cx = ringLeft ? x + size + gap : x - gap - w, cy = y + (cluster === 1 && rand() < 0.5 ? rowH - h : 0);
     column(Math.max(AREA.x, Math.min(cx, AREA.x + AREA.w - w)), cy, w, h, cluster);
   } });
   if (strip) {
-    const cols = strip === 1 ? int(4, 6) : 3, h = between(170, 230), w = strip * span(cols) + (strip - 1) * TIGHT;
+    const cols = Math.floor(int(9, 12) / strip), h = between(200, 260), w = strip * span(cols) + (strip - 1) * TIGHT;
     const x = rand() < 0.5 ? AREA.x : AREA.x + AREA.w - w;
-    blocks.push({ h, grow: 80, build: (y, h) => row(x, y, strip, cols, h) });
+    blocks.push({ h, grow: 260, build: (y, h) => row(x, y, strip, cols, h) });
   }
 
-  // Hero first (usually), often followed by the roll, the rest in random order; spare height becomes larger gaps, the rest stays at the foot.
+  // Hero first (usually), often followed by the roll, the rest in random order.
   let order = rand() < 0.85 ? [hero, ...shuffle(blocks.slice(1))] : shuffle(blocks);
   if (rollBlock && order[0] === hero && rand() < 0.65) order = [hero, rollBlock, ...order.filter((b) => b !== hero && b !== rollBlock)]; // as in the references
-  let spare = AREA.h - order.reduce((s, b) => s + b.h, 0) - 70 * (order.length - 1);
-  for (const b of order) if (b.grow && spare > 0) { const d = Math.min(b.grow, spare); b.h += d; spare -= d; }
-  const gap = Math.min(110, 70 + Math.max(0, spare) / Math.max(1, order.length - 1));
-  let y = AREA.y + Math.max(0, AREA.h - order.reduce((s, b) => s + b.h, 0) - gap * (order.length - 1)) * between(0, 0.3);
+  // Spare height first makes the growable blocks taller (shared evenly), then the gaps a little wider.
+  let spare = AREA.h - order.reduce((s, b) => s + b.h, 0) - 50 * (order.length - 1);
+  for (let growing = order.filter((b) => b.grow); spare > 1 && growing.length; growing = growing.filter((b) => b.grow! > 0.5)) {
+    const share = spare / growing.length;
+    for (const b of growing) { const d = Math.min(b.grow!, share); b.h += d; b.grow! -= d; spare -= d; }
+  }
+  const gap = Math.min(80, 50 + Math.max(0, spare) / Math.max(1, order.length - 1));
+  let y = AREA.y;
   for (const b of order) {
     b.build(y, b.h);
     y += b.h + gap;

@@ -20,8 +20,10 @@ describe('layout', () => {
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(5); // rings and roll count too
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeLessThanOrEqual(7);
       const used = boxes.reduce((s, b) => s + b.w * b.h, l.ring.box.w ** 2);
-      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.3); // white space, but no empty page
-      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeLessThan(0.85);
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.5); // some white space, but no empty stretches
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeLessThan(0.9);
+      const bottom = Math.max(...boxes.map((b) => b.y + b.h), l.ring.box.y + l.ring.box.h);
+      expect(AREA.y + AREA.h - bottom, `seed ${seed} aspect ${aspect}`).toBeLessThan(260); // no empty foot
       expect(kinds.every(Boolean) && new Set(kinds).size === kinds.length, `seed ${seed} aspect ${aspect}`).toBe(true);
       expect(l.ring.box.w).toBe(l.ring.box.h);
       expect(l.ring.box.w, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(180);
