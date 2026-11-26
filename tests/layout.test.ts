@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { AREA, type Box, makeLayout, RING_REACH } from '../src/render/layout';
+
+const overlap = (a: Box, b: Box) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
+
+describe('layout', () => {
+  it('never overlaps, stays inside the frame and repeats no panel, for 400 seeds and any image shape', () => {
+    for (let seed = 0; seed < 400; seed++) for (const aspect of [undefined, 0.1, 0.35, 0.5625, 0.62, 0.75, 0.89, 0.9, 1, 1.5, 1.78, 2.4, 3.2, 3.3, 8]) {
+      const l = makeLayout(seed * 7919, aspect), boxes = [l.roll, ...(l.sky ? [l.sky] : []), ...l.panels.map((p) => p.box)];
+      for (const [i, b] of boxes.entries()) {
+        expect(b.x >= AREA.x - 0.01 && b.y >= AREA.y - 0.01 && b.x + b.w <= AREA.x + AREA.w + 0.01 && b.y + b.h <= AREA.y + AREA.h + 0.01, `seed ${seed} aspect ${aspect}`).toBe(true);
+        expect(Math.min(b.w, b.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(110);
+        for (const c of boxes.slice(i + 1)) expect(overlap(b, c), `seed ${seed} aspect ${aspect}`).toBe(false);
+        const { cx, cy, scale } = l.ring; // distance from the ring centre to the box
+        const d = Math.hypot(Math.max(b.x - cx, 0, cx - b.x - b.w), Math.max(b.y - cy, 0, cy - b.y - b.h));
+        expect(d, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(RING_REACH * scale - 0.01);
+      }
+      const kinds = l.panels.map((p) => p.kind);
+      expect(new Set(boxes).size).toBe(boxes.length);
+      expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(5); // rings and roll count too
+      expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeLessThanOrEqual(7);
+      const used = boxes.reduce((s, b) => s + b.w * b.h, l.ring.box.w ** 2);
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.6); // no large empty stretches
+      expect(kinds.every(Boolean) && new Set(kinds).size === kinds.length, `seed ${seed} aspect ${aspect}`).toBe(true);
+      expect(l.ring.box.w).toBe(l.ring.box.h);
+      expect(l.ring.box.w, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(180);
+      expect(l.ring.box.w).toBeLessThanOrEqual(440); // the rings are one panel among many, not the centrepiece
+      expect(Math.max(...l.panels.map((p) => p.box.w * p.box.h), l.sky ? l.sky.w * l.sky.h : 0, l.roll.w * l.roll.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(l.ring.box.w ** 2);
+      if (aspect) {
+        expect(l.sky!.w / l.sky!.h).toBeCloseTo(Math.min(5, Math.max(0.2, aspect)), 5); // never distorted or cropped
+        expect(l.sky!.x === AREA.x || Math.abs(l.sky!.x + l.sky!.w - AREA.x - AREA.w) < 0.01).toBe(true);
+        expect(l.sky!.w * l.sky!.h, `seed ${seed} aspect ${aspect}`).toBeGreaterThan(60_000);
+      }
+    }
+  }, 60000);
+  it('uses every count from 5 to 7', () => {
+    expect(new Set(Array.from({ length: 200 }, (_, i) => makeLayout(i).panels.length + 2))).toEqual(new Set([5, 6, 7]));
+  });
+  it('is fixed for one seed and varies between seeds', () => {
+    expect(makeLayout(5)).toEqual(makeLayout(5));
+    expect(new Set(Array.from({ length: 50 }, (_, i) => JSON.stringify(makeLayout(i)))).size).toBeGreaterThan(45);
+  });
+});

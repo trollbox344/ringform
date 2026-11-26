@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ringform</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: light; --bg: #e4e9e8; --ink: #14212b; --soft: #52626e; --line: #b3c0c4; --sky: #4fb9ea; --pale: #cfeafa;
+      --mono: Consolas, Menlo, monospace; font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100dvh; background: var(--page, var(--bg)) fixed; color: var(--ink); display: flex; flex-wrap: wrap; justify-content: center; gap: 40px; padding: 24px; box-sizing: border-box; }
+    body.dragging { outline: 3px dashed var(--sky); outline-offset: -12px; }
+    /* Before a song is loaded, a strip of sky stands where the video will be. */
+    #stage { align-self: center; aspect-ratio: var(--ratio, .213); width: min(420px, calc(min(620px, 70dvh) * var(--ratio, .213))); background: var(--strip, linear-gradient(#a3d4fb, #c4e6fd 55%, #fff 68%, #dff3fc 74%, #8fc8f2 78%, #7aa7ea)) center / cover; }
+    .ready #stage { width: auto; aspect-ratio: auto; background: none; }
+    #stage canvas { display: none; }
+    .ready #stage canvas { display: block; height: calc(100dvh - 48px); max-width: 100%; aspect-ratio: 9/16; object-fit: contain; border: 1px solid var(--line); box-sizing: border-box; }
+    main { width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 16px; justify-content: center; }
+    h1 { margin: 0; font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
+    p { margin: 0; color: var(--soft); line-height: 1.6; overflow-wrap: anywhere; }
+    #name, #mediaName, small { font-family: var(--mono); font-size: 13px; }
+    #name:empty, #mediaName:empty { display: none; }
+    .pick { display: block; border: 1px solid var(--ink); padding: 32px 16px; text-align: center; cursor: pointer; }
+    .pick.small { padding: 12px; }
+    .pick.small { flex: 2; border-color: var(--line); }
+    .pick:hover, .pick:focus-within { background: var(--pale); }
+    .pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    #wave { width: 100%; height: 60px; border-block: 1px solid var(--line); }
+    progress { width: 100%; accent-color: var(--sky); }
+    #controls { display: none; flex-direction: column; gap: 12px; }
+    .ready #controls { display: flex; }
+    .ready .setup { display: none; }
+    .setup { display: flex; flex-direction: column; gap: 16px; }
+    .row { display: flex; gap: 8px; }
+    button { flex: 1; font: inherit; padding: 12px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+    button:hover:not(:disabled) { background: var(--pale); }
+    button:disabled { opacity: .4; cursor: default; }
+    #back { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
+    #remake { flex: none; background: var(--sky); font-weight: 600; }
+    #export { background: var(--sky); font-weight: 600; }
+    #export:hover:not(:disabled) { background: var(--sky); filter: brightness(1.06); }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    #message:empty { display: none; }
+    @media (max-width: 620px) { body:not(.ready) #stage { width: 100%; height: 120px; aspect-ratio: auto; } }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <main>
+    <div class="setup">
+    <h1>Ringform</h1>
+    <p>음악 파일을 올리면 리듬과 음을 분석해 원형 궤도 세로 영상을 만듭니다.</p>
+    <label class="pick">음악 파일 선택 또는 끌어다 놓기<br><small>mp3 · wav · m4a</small>
+      <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a">
+    </label>
+    <p id="name"></p>
+    <div class="row">
+      <label class="pick small">영상에 넣을 이미지 · GIF
+        <input id="media" type="file" accept="image/*">
+      </label>
+      <button id="mediaClear" hidden>이미지 빼기</button>
+    </div>
+    <p id="mediaName"></p>
+    <button id="remake" hidden>이 곡으로 만들기</button>
+    <canvas id="wave" width="680" height="120" hidden></canvas>
+    </div>
+    <div id="progress" hidden><progress id="bar" max="1" aria-labelledby="progressLabel"></progress><p id="progressLabel"></p></div>
+    <div id="controls">
+      <div class="row"><button id="play">재생</button><button id="export">영상 저장</button></div>
+      <button id="cancel" hidden>내보내기 취소</button>
+      <button id="back">다시 만들기</button>
+    </div>
+    <p id="message" role="status"></p>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
