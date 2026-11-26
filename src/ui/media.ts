@@ -2,7 +2,7 @@ import { UserError } from '../audio/decode';
 import { themeFromPixels } from '../director/imageTheme';
 import type { Theme } from '../types';
 
-const MAX_W = 980, MAX_H = 850; // the largest box the layout gives an image
+const MAX_W = 980, MAX_H = 950; // the largest box the layout gives an image
 const MAX_FRAMES = 90; // shortcut: longer animations skip frames to stay under ~300 MB; stream-decode if that shows
 
 export interface Media { frames: { image: ImageBitmap; end: number }[]; duration: number; aspect: number; theme: Theme }
@@ -13,7 +13,7 @@ export async function loadMedia(file: File): Promise<Media> {
   let t = 0, aspect = 0;
   const add = async (src: ImageBitmapSource, w: number, h: number, seconds: number) => {
     aspect ||= w / h;
-    const k = Math.min(1, MAX_W / w, MAX_H / h);
+    const k = Math.min(1, Math.max(MAX_W / w, MAX_H / h), 2048 / Math.max(w, h)); // enough to fill the box after cropping
     const image = await createImageBitmap(src, {
       resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: 'high',
     });

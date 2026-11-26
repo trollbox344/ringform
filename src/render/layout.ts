@@ -22,6 +22,12 @@ export const AREA: Box = { x: 50, y: 115, w: 980, h: 1690 };
  * panels. Blocks sit on random columns and leave white space instead of filling every gap. A page holds 5–7 panels
  * (rings and roll included, the image not), and the rings are never the largest thing on it.
  */
+/**
+ * The shape of the image's box: the picture's own proportions, pulled into the range the page can hold well.
+ * The picture then fills the box and the overflow is cropped, so any image fits.
+ */
+export const fitRatio = (aspect: number) => (aspect >= 2.6 ? Math.min(aspect, 3.6) : Math.min(1.8, Math.max(0.6, aspect)));
+
 export function makeLayout(seed: number, aspect?: number): Layout {
   let n = 0;
   const rand = () => hash(seed, n++, 913);
@@ -51,7 +57,7 @@ export function makeLayout(seed: number, aspect?: number): Layout {
   const blocks: Block[] = [];
   let hero: Block | undefined, rollBlock: Block | undefined, biggest = 0;
 
-  const ratio = aspect && Math.min(5, Math.max(0.2, aspect)); // beyond that the image is cropped
+  const ratio = aspect && fitRatio(aspect);
   const left = rand() < 0.5;
   if (ratio && ratio < 0.9) {
     // Portrait at one edge; beside it a few small panels over the piano roll.
@@ -68,7 +74,7 @@ export function makeLayout(seed: number, aspect?: number): Layout {
     } };
   } else if (ratio) {
     // Landscape across the top, unless very wide; maybe a small cluster beside it.
-    const wide = ratio > 3.2, w = wide ? AREA.w : Math.min(span(int(7, 9)), between(400, 480) * ratio), h = w / ratio;
+    const wide = ratio >= 2.6, w = wide ? AREA.w : Math.min(span(int(7, 9)), between(400, 480) * ratio), h = w / ratio;
     const side = wide ? 0 : Math.min(Math.max(0, minis - 2), int(0, 2), Math.floor((h + TIGHT) / (100 + TIGHT))), // each at least 100 tall
       sideCols = Math.floor((AREA.w - w - 30 + COL_GAP) / (col + COL_GAP));
     minis -= side;

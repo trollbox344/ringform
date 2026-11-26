@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AREA, type Box, makeLayout, RING_REACH } from '../src/render/layout';
+import { AREA, type Box, fitRatio, makeLayout, RING_REACH } from '../src/render/layout';
 
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
 
@@ -30,12 +30,16 @@ describe('layout', () => {
       expect(l.ring.box.w).toBeLessThanOrEqual(440); // the rings are one panel among many, not the centrepiece
       expect(Math.max(...l.panels.map((p) => p.box.w * p.box.h), l.sky ? l.sky.w * l.sky.h : 0, l.roll.w * l.roll.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(l.ring.box.w ** 2);
       if (aspect) {
-        expect(l.sky!.w / l.sky!.h).toBeCloseTo(Math.min(5, Math.max(0.2, aspect)), 5); // never distorted or cropped
+        expect(l.sky!.w / l.sky!.h).toBeCloseTo(fitRatio(aspect), 5);
+        expect(fitRatio(aspect)).toBeGreaterThanOrEqual(0.6); // never a sliver
         expect(l.sky!.x === AREA.x || Math.abs(l.sky!.x + l.sky!.w - AREA.x - AREA.w) < 0.01).toBe(true);
         expect(l.sky!.w * l.sky!.h, `seed ${seed} aspect ${aspect}`).toBeGreaterThan(60_000);
       }
     }
   }, 60000);
+  it('keeps ordinary shapes and pulls extreme ones into range', () => {
+    expect([0.1, 0.28, 0.75, 1, 1.5, 2.2, 2.6, 8].map(fitRatio)).toEqual([0.6, 0.6, 0.75, 1, 1.5, 1.8, 2.6, 3.6]);
+  });
   it('uses every count from 5 to 7', () => {
     expect(new Set(Array.from({ length: 200 }, (_, i) => makeLayout(i).panels.length + 2))).toEqual(new Set([5, 6, 7]));
   });

@@ -110,14 +110,16 @@ export class Panels {
 
   // ───── panels ─────
 
-  /** The user's image, filling its box. Which frame shows depends on t alone. */
+  /** The user's image, scaled to fill its box and cropped where it overflows. Which frame shows depends on t alone. */
   private picture(b: Box, t: number, c: Ink, alpha: number): void {
     const { frames, duration } = this.media!, { sprite, ctx } = this.strip!, at = Math.max(0, t) % duration;
     const i = Math.min(frames.length - 1, upperBound(frames, at, (f) => f.end));
     if (i !== this.strip!.shown) {
       const { image } = frames[i], { width, height } = ctx.canvas, k = Math.max(width / image.width, height / image.height);
       ctx.clearRect(0, 0, width, height);
-      ctx.drawImage(image, (width - image.width * k) / 2, (height - image.height * k) / 2, image.width * k, image.height * k);
+      // Tall pictures keep their upper part, where faces usually are; the rest stay centred.
+      const top = image.height * k > height * 1.05 && image.height > image.width ? 0.25 : 0.5;
+      ctx.drawImage(image, (width - image.width * k) / 2, (height - image.height * k) * top, image.width * k, image.height * k);
       sprite.texture.source.update();
       this.strip!.shown = i;
     }

@@ -4,6 +4,7 @@ import type { AnalyzeRequest, WorkerMessage } from './analysis/worker';
 import { direct } from './director/index';
 import { exportWebm } from './export/mediarecorder';
 import { canExportMp4, exportMp4 } from './export/webcodecs';
+import { fitRatio } from './render/layout';
 import { Renderer } from './render/Renderer';
 import type { AnalysisResult, SceneScript } from './types';
 import { initDrop, initPicker } from './ui/DropZone';
@@ -126,7 +127,7 @@ async function setMedia(file: File | null): Promise<void> {
     URL.revokeObjectURL(stripUrl);
     stripUrl = file ? URL.createObjectURL(file) : '';
     document.documentElement.style.setProperty('--strip', file ? `url("${stripUrl}")` : '');
-    document.documentElement.style.setProperty('--ratio', next ? String(next.aspect) : '');
+    document.documentElement.style.setProperty('--ratio', next ? String(fitRatio(next.aspect)) : '');
     $('mediaName').textContent = file ? file.name : '';
     $('mediaClear').hidden = !file;
     message.textContent = '';

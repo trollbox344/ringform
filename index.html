@@ -12,7 +12,7 @@
     body { margin: 0; min-height: 100dvh; background: var(--page, var(--bg)) fixed; color: var(--ink); display: flex; flex-wrap: wrap; justify-content: center; gap: 40px; padding: 24px; box-sizing: border-box; }
     body.dragging { outline: 3px dashed var(--sky); outline-offset: -12px; }
     /* Before a song is loaded, a strip of sky stands where the video will be. */
-    #stage { align-self: center; aspect-ratio: var(--ratio, .213); width: min(420px, calc(min(620px, 70dvh) * var(--ratio, .213))); background: var(--strip, linear-gradient(#a3d4fb, #c4e6fd 55%, #fff 68%, #dff3fc 74%, #8fc8f2 78%, #7aa7ea)) center / cover; }
+    #stage { align-self: center; aspect-ratio: var(--ratio, .213); width: min(420px, calc(min(620px, 70dvh) * var(--ratio, .213))); background: var(--strip, linear-gradient(#a3d4fb, #c4e6fd 55%, #fff 68%, #dff3fc 74%, #8fc8f2 78%, #7aa7ea)) center 25% / cover; }
     .ready #stage { width: auto; aspect-ratio: auto; background: none; }
     #stage canvas { display: none; }
     .ready #stage canvas { display: block; height: calc(100dvh - 48px); max-width: 100%; aspect-ratio: 9/16; object-fit: contain; border: 1px solid var(--line); box-sizing: border-box; }
