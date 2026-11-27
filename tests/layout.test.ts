@@ -21,7 +21,7 @@ describe('layout', () => {
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeLessThanOrEqual(7);
       const used = boxes.reduce((s, b) => s + b.w * b.h, l.ring.box.w ** 2);
       expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.6); // some white space, but no empty stretches
-      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeLessThan(0.9);
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeLessThan(0.92); // never wall-to-wall
       const bottom = Math.max(...boxes.map((b) => b.y + b.h), l.ring.box.y + l.ring.box.h);
       expect(AREA.y + AREA.h - bottom, `seed ${seed} aspect ${aspect}`).toBeLessThan(260); // no empty foot
       expect(kinds.every(Boolean) && new Set(kinds).size === kinds.length, `seed ${seed} aspect ${aspect}`).toBe(true);
@@ -45,6 +45,17 @@ describe('layout', () => {
     for (let seed = 0; seed < 300; seed++) {
       const ps = makeLayout(seed).panels, r = ps.filter((p) => round.has(p.kind)), o = ps.filter((p) => !round.has(p.kind));
       if (r.length && o.length) expect(Math.max(...r.map((p) => skew(p.box)))).toBeLessThanOrEqual(Math.min(...o.map((p) => skew(p.box))) + 1e-9);
+    }
+  });
+  it('leaves no empty stretch beside the panels when there is no image', () => {
+    for (let seed = 0; seed < 400; seed++) {
+      const l = makeLayout(seed * 7919), boxes = [l.roll, l.ring.box, ...l.panels.map((p) => p.box)];
+      expect(l.sky, `seed ${seed}`).toBeNull();
+      for (const b of boxes) { // the boxes beside each box, gaps included, span (almost) the whole width
+        const across = boxes.filter((c) => c.y < b.y + b.h - 1 && c.y + c.h > b.y + 1).sort((p, q) => p.x - q.x);
+        const covered = across[across.length - 1].x + across[across.length - 1].w - across[0].x - across.slice(1).reduce((s, c, i) => s + Math.max(0, c.x - (across[i].x + across[i].w) - 40), 0);
+        expect(covered, `seed ${seed}`).toBeGreaterThan(AREA.w - 100);
+      }
     }
   });
   it('uses every count from 5 to 7', () => {

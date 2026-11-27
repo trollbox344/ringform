@@ -84,14 +84,15 @@ export function makeLayout(seed: number, aspect?: number): Layout {
       if (side) column(left ? AREA.x + AREA.w - span(sideCols) : AREA.x, y, span(sideCols), h, side);
     } };
   } else {
-    // No image: a lead panel, sometimes next to the sky strip.
-    const cols = int(7, 9), h0 = between(360, 440), strip = rand() < 0.4;
-    minis -= 1;
+    // No image: a lead panel, with small panels filling the rest of its row (two are kept for the rings and the
+    // strip). Without one to spare the lead takes the whole row.
+    const side = Math.max(0, Math.min(minis - 3, int(1, 2))), cols = side ? int(7, 9) : 12, h0 = between(320, 400);
+    minis -= 1 + side;
     biggest = span(cols) * h0;
-    hero = { h: h0, grow: 200, build: (y, h) => {
+    hero = { h: h0, grow: 150, build: (y, h) => {
       const lead = { x: left ? AREA.x : AREA.x + AREA.w - span(cols), y, w: span(cols), h };
       place(lead);
-      if (strip) sky = { x: left ? lead.x + lead.w + COL_GAP : lead.x - COL_GAP - span(2), y, w: span(2), h };
+      if (side) column(left ? lead.x + lead.w + COL_GAP : AREA.x, y, AREA.w - lead.w - COL_GAP, h, side);
     } };
   }
   blocks.push(hero);
@@ -113,14 +114,14 @@ export function makeLayout(seed: number, aspect?: number): Layout {
     const x = ringLeft ? at(ringCol) : AREA.x + AREA.w - size - ringCol * (col + COL_GAP);
     ring = { x, y: y + (rowH - size) / 2, w: size, h: size };
     if (!cluster) return;
-    const gap = between(24, 36), w = AREA.w - size - ringCol * (col + COL_GAP) - gap, h = cluster === 1 ? rowH * between(0.75, 1) : rowH; // fills the rest of the row
-    const cx = ringLeft ? x + size + gap : x - gap - w, cy = y + (cluster === 1 && rand() < 0.5 ? rowH - h : 0);
+    const gap = between(24, 36), w = AREA.w - size - ringCol * (col + COL_GAP) - gap, h = rowH; // fills the rest of the row
+    const cx = ringLeft ? x + size + gap : x - gap - w, cy = y;
     column(Math.max(AREA.x, Math.min(cx, AREA.x + AREA.w - w)), cy, w, h, cluster);
   } });
   if (strip) {
-    const cols = Math.floor(int(11, 12) / strip), h = between(210, 270), w = strip * span(cols) + (strip - 1) * TIGHT;
-    const x = rand() < 0.5 ? AREA.x : AREA.x + AREA.w - w;
-    blocks.push({ h, grow: 240, build: (y, h) => row(x, y, strip, cols, h) });
+    // Full width, split into equal boxes.
+    const h = between(210, 270), w = (AREA.w - (strip - 1) * TIGHT) / strip;
+    blocks.push({ h, grow: 200, build: (y, h) => { for (let i = 0; i < strip; i++) place({ x: AREA.x + i * (w + TIGHT), y, w, h }); } });
   }
 
   // Hero first (usually), often followed by the roll, the rest in random order.
