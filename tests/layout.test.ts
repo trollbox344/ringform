@@ -20,7 +20,7 @@ describe('layout', () => {
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeGreaterThanOrEqual(5); // rings and roll count too
       expect(l.panels.length + 2, `seed ${seed} aspect ${aspect}`).toBeLessThanOrEqual(7);
       const used = boxes.reduce((s, b) => s + b.w * b.h, l.ring.box.w ** 2);
-      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.5); // some white space, but no empty stretches
+      expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeGreaterThan(0.6); // some white space, but no empty stretches
       expect(used / (AREA.w * AREA.h), `seed ${seed} aspect ${aspect}`).toBeLessThan(0.9);
       const bottom = Math.max(...boxes.map((b) => b.y + b.h), l.ring.box.y + l.ring.box.h);
       expect(AREA.y + AREA.h - bottom, `seed ${seed} aspect ${aspect}`).toBeLessThan(260); // no empty foot
@@ -39,6 +39,13 @@ describe('layout', () => {
   }, 60000);
   it('keeps ordinary shapes and pulls extreme ones into range', () => {
     expect([0.1, 0.28, 0.75, 1, 1.5, 2.2, 2.6, 8].map(fitRatio)).toEqual([0.6, 0.6, 0.75, 1, 1.5, 1.8, 2.6, 3.6]);
+  });
+  it('puts round panels in the squarest boxes', () => {
+    const round = new Set(['radar', 'wheel', 'vector', 'constellation', 'bubbles']), skew = (b: Box) => Math.abs(Math.log(b.w / b.h));
+    for (let seed = 0; seed < 300; seed++) {
+      const ps = makeLayout(seed).panels, r = ps.filter((p) => round.has(p.kind)), o = ps.filter((p) => !round.has(p.kind));
+      if (r.length && o.length) expect(Math.max(...r.map((p) => skew(p.box)))).toBeLessThanOrEqual(Math.min(...o.map((p) => skew(p.box))) + 1e-9);
+    }
   });
   it('uses every count from 5 to 7', () => {
     expect(new Set(Array.from({ length: 200 }, (_, i) => makeLayout(i).panels.length + 2))).toEqual(new Set([5, 6, 7]));

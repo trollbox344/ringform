@@ -74,7 +74,7 @@ export function makeLayout(seed: number, aspect?: number): Layout {
     } };
   } else if (ratio) {
     // Landscape across the top, unless very wide; maybe a small cluster beside it.
-    const wide = ratio >= 2.6, w = wide ? AREA.w : Math.min(span(int(7, 9)), between(400, 480) * ratio), h = w / ratio;
+    const wide = ratio >= 2.6, w = wide ? AREA.w : Math.min(span(int(7, 9)), between(430, 500) * ratio), h = w / ratio;
     const side = wide ? 0 : Math.min(Math.max(0, minis - 2), int(0, 2), Math.floor((h + TIGHT) / (100 + TIGHT))), // each at least 100 tall
       sideCols = Math.floor((AREA.w - w - 30 + COL_GAP) / (col + COL_GAP));
     minis -= side;
@@ -85,10 +85,10 @@ export function makeLayout(seed: number, aspect?: number): Layout {
     } };
   } else {
     // No image: a lead panel, sometimes next to the sky strip.
-    const cols = int(7, 9), h0 = between(340, 440), strip = rand() < 0.4;
+    const cols = int(7, 9), h0 = between(360, 440), strip = rand() < 0.4;
     minis -= 1;
     biggest = span(cols) * h0;
-    hero = { h: h0, grow: 160, build: (y, h) => {
+    hero = { h: h0, grow: 200, build: (y, h) => {
       const lead = { x: left ? AREA.x : AREA.x + AREA.w - span(cols), y, w: span(cols), h };
       place(lead);
       if (strip) sky = { x: left ? lead.x + lead.w + COL_GAP : lead.x - COL_GAP - span(2), y, w: span(2), h };
@@ -96,7 +96,7 @@ export function makeLayout(seed: number, aspect?: number): Layout {
   }
   blocks.push(hero);
   if (!(ratio && ratio < 0.9)) {
-    const cols = int(10, 12), h = between(240, 300), x = rand() < 0.5 ? AREA.x : at(12 - cols);
+    const cols = int(11, 12), h = between(250, 310), x = rand() < 0.5 ? AREA.x : at(12 - cols);
     biggest = Math.max(biggest, span(cols) * h);
     rollBlock = { h, grow: 160, build: (y, h) => { roll = { x, y, w: span(cols), h }; } };
     blocks.push(rollBlock);
@@ -107,36 +107,41 @@ export function makeLayout(seed: number, aspect?: number): Layout {
   // Two or more left: at least one goes to the strip, which can grow to fill the page.
   const cluster = Math.max(minis - 3, Math.min(most, minis >= 2 ? minis - 1 : minis, int(minis >= 2 ? 1 : minis, Math.min(most, minis))));
   const strip = minis - cluster; // at most 3
-  const ringCol = int(0, 1), ringLeft = rand() < 0.5;
+  const ringCol = 0, ringLeft = rand() < 0.5;
   // A taller row keeps the rings centred and makes the cluster beside them taller.
   blocks.push({ h: size, grow: 200, build: (y, rowH) => {
     const x = ringLeft ? at(ringCol) : AREA.x + AREA.w - size - ringCol * (col + COL_GAP);
     ring = { x, y: y + (rowH - size) / 2, w: size, h: size };
     if (!cluster) return;
-    const gap = between(30, 50), w = AREA.w - size - ringCol * (col + COL_GAP) - gap, h = cluster === 1 ? rowH * between(0.6, 0.9) : rowH; // fills the rest of the row
+    const gap = between(24, 36), w = AREA.w - size - ringCol * (col + COL_GAP) - gap, h = cluster === 1 ? rowH * between(0.75, 1) : rowH; // fills the rest of the row
     const cx = ringLeft ? x + size + gap : x - gap - w, cy = y + (cluster === 1 && rand() < 0.5 ? rowH - h : 0);
     column(Math.max(AREA.x, Math.min(cx, AREA.x + AREA.w - w)), cy, w, h, cluster);
   } });
   if (strip) {
-    const cols = Math.floor(int(9, 12) / strip), h = between(200, 260), w = strip * span(cols) + (strip - 1) * TIGHT;
+    const cols = Math.floor(int(11, 12) / strip), h = between(210, 270), w = strip * span(cols) + (strip - 1) * TIGHT;
     const x = rand() < 0.5 ? AREA.x : AREA.x + AREA.w - w;
-    blocks.push({ h, grow: 260, build: (y, h) => row(x, y, strip, cols, h) });
+    blocks.push({ h, grow: 240, build: (y, h) => row(x, y, strip, cols, h) });
   }
 
   // Hero first (usually), often followed by the roll, the rest in random order.
   let order = rand() < 0.85 ? [hero, ...shuffle(blocks.slice(1))] : shuffle(blocks);
   if (rollBlock && order[0] === hero && rand() < 0.65) order = [hero, rollBlock, ...order.filter((b) => b !== hero && b !== rollBlock)]; // as in the references
   // Spare height first makes the growable blocks taller (shared evenly), then the gaps a little wider.
-  let spare = AREA.h - order.reduce((s, b) => s + b.h, 0) - 50 * (order.length - 1);
+  let spare = AREA.h - order.reduce((s, b) => s + b.h, 0) - 36 * (order.length - 1); // 36: the first draft's gap
   for (let growing = order.filter((b) => b.grow); spare > 1 && growing.length; growing = growing.filter((b) => b.grow! > 0.5)) {
     const share = spare / growing.length;
     for (const b of growing) { const d = Math.min(b.grow!, share); b.h += d; b.grow! -= d; spare -= d; }
   }
-  const gap = Math.min(80, 50 + Math.max(0, spare) / Math.max(1, order.length - 1));
+  const gap = Math.min(60, 36 + Math.max(0, spare) / Math.max(1, order.length - 1));
   let y = AREA.y;
   for (const b of order) {
     b.build(y, b.h);
     y += b.h + gap;
   }
+  // Round panels go to the squarest boxes and wide ones to the long boxes, so each drawing fills its box.
+  const round = new Set<PanelKind>(['radar', 'wheel', 'vector', 'constellation', 'bubbles']);
+  const used = panels.map((p) => p.kind), byShape = [...panels].sort((a, b) => Math.abs(Math.log(a.box.w / a.box.h)) - Math.abs(Math.log(b.box.w / b.box.h)));
+  const ordered = [...used.filter((k) => round.has(k)), ...used.filter((k) => !round.has(k))];
+  byShape.forEach((p, i) => { p.kind = ordered[i]; });
   return { ring: { box: ring, cx: ring.x + ring.w / 2, cy: ring.y + ring.h / 2, scale: ring.w / 2 / RING_REACH }, roll, sky, panels };
 }
