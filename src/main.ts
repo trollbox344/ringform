@@ -1,6 +1,7 @@
 import { Application } from 'pixi.js';
 import { decode, SAMPLE_RATE, UserError } from './audio/decode';
 import type { AnalyzeRequest, WorkerMessage } from './analysis/worker';
+import AnalysisWorker from './analysis/worker?worker&inline'; // inline: a separate worker file is refused under file://
 import { direct } from './director/index';
 import { exportWebm } from './export/mediarecorder';
 import { canExportMp4, exportMp4 } from './export/webcodecs';
@@ -31,7 +32,7 @@ let song: { file: File; original: AudioBuffer; a: AnalysisResult } | undefined;
 
 function analyze(req: AnalyzeRequest): Promise<AnalysisResult> {
   return new Promise((ok, fail) => {
-    worker = new Worker(new URL('./analysis/worker.ts', import.meta.url), { type: 'module' });
+    worker = new AnalysisWorker();
     // An error without a message means the worker script itself could not be fetched.
     worker.onerror = (e) => fail(e.message ? new Error(e.message)
       : new UserError('앱 서버에 연결할 수 없습니다. 서버를 다시 실행하고 페이지를 새로고침해 주세요.'));
@@ -73,7 +74,7 @@ async function open(file: File): Promise<void> {
     wave.hidden = false;
     drawWave(wave, mono);
     if (original.duration > 600) message.textContent = '10분이 넘는 곡입니다. 분석과 내보내기가 오래 걸릴 수 있습니다.';
-    const a = await analyze({ mono, mono22, sampleRate: SAMPLE_RATE, modelUrl: new URL('model/model.json', document.baseURI).href });
+    const a = await analyze({ mono, mono22, sampleRate: SAMPLE_RATE });
     if (id !== job) return;
     worker?.terminate();
     song = { file, original, a };

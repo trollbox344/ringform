@@ -8,7 +8,7 @@ import { findSections } from './sections';
 import { mean, percentile } from './stats';
 import { constantTempo } from './tempo';
 
-export interface AnalyzeRequest { mono: Float32Array; mono22: Float32Array; sampleRate: number; modelUrl: string }
+export interface AnalyzeRequest { mono: Float32Array; mono22: Float32Array; sampleRate: number }
 export type WorkerMessage =
   | { type: 'progress'; value: number; label: string }
   | { type: 'done'; result: AnalysisResult }
@@ -18,7 +18,7 @@ const post = (m: WorkerMessage) => self.postMessage(m);
 const progress = (value: number, label: string) => post({ type: 'progress', value, label });
 const IDS: BandId[] = ['low', 'mid', 'high'];
 
-async function analyze({ mono, mono22, sampleRate, modelUrl }: AnalyzeRequest): Promise<AnalysisResult> {
+async function analyze({ mono, mono22, sampleRate }: AnalyzeRequest): Promise<AnalysisResult> {
   const duration = mono.length / sampleRate, hop = HOP / sampleRate;
   const { frames, rawRms, brightness, bandFlux } = extractFeatures(mono, sampleRate, (p) => progress(p * 25, '주파수 분석'));
 
@@ -56,7 +56,7 @@ async function analyze({ mono, mono22, sampleRate, modelUrl }: AnalyzeRequest): 
   progress(50, '음 추출');
   let notes: Note[] = [], notesFailed = false;
   try {
-    notes = await extractNotes(mono22, modelUrl, (p) => progress(50 + p * 42, '음 추출'));
+    notes = await extractNotes(mono22, (p) => progress(50 + p * 42, '음 추출'));
   } catch (e) {
     console.error('note extraction failed', e);
     notesFailed = true;

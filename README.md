@@ -6,8 +6,10 @@
 npm install
 npm run dev      # 개발 서버
 npm test         # 단위 테스트
-npm run build    # dist/ 생성
+npm run build    # dist/index.html 한 파일 생성
 ```
+
+`npm run build`의 결과는 코드·분석 Worker·음 추출 모델이 모두 들어간 `dist/index.html` 한 파일입니다(약 7MB). 더블클릭해 `file://`로 열어도, 웹 서버에 그대로 올려도 동작합니다.
 
 - Vite 8은 OneDrive 폴더에서 모듈을 찾지 못해 Vite 7로 고정했습니다.
 - 브라우저 검증: 콘솔에서 `await import('/tests/dev-harness.js'); await load(S.song())`
