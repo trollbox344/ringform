@@ -11,6 +11,13 @@ export interface Ink { ink: number; main: number; sky: number; hue: number }
 type Draw = (b: Box, t: number, c: Ink, alpha: number) => void;
 
 const TAU = Math.PI * 2, HAIR = 1.5;
+/** Small uppercase captions, as instrument panels label their displays. */
+const TITLES: Record<PanelKind, string> = {
+  constellation: 'NOTES', ridges: 'SPECTRUM HISTORY', strands: 'PARTS', waveform: 'WAVEFORM', spectrum: 'SPECTRUM',
+  radar: 'CHROMA', heatmap: 'SPECTROGRAM', steps: 'STEPS', keyboard: 'KEYS', energy: 'LOUDNESS', bubbles: 'HITS',
+  contour: 'MELODY', scope: 'SCOPE', vector: 'VECTOR', meters: 'METERS', wheel: 'FIFTHS', runway: 'INCOMING',
+};
+const PITCH = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const ROLL_SECONDS = 8, ROLL_HEAD = 0.35;
 
 /** Data panels around the rings. Like Renderer, everything is a function of t. */
@@ -24,6 +31,12 @@ export class Panels {
   private midiHi: number;
   private envelope: number[];
   private strip?: { sprite: Sprite; ctx: CanvasRenderingContext2D; shown: number };
+  private titles: Text[] = [];
+  private octaves: { text: Text; midi: number }[] = [];
+  private bars: Text[] = [];
+  private dial: Text[] = [];
+  private legend: { text: Text; x: number; y: number; color: number }[] = [];
+  private key: Text;
   private draws: Record<PanelKind, Draw> = {
     constellation: this.constellation, ridges: this.ridges, strands: this.strands, waveform: this.waveform, spectrum: this.spectrum,
     radar: this.radar, heatmap: this.heatmap, steps: this.steps, keyboard: this.keyboard, energy: this.energy, bubbles: this.bubbles,
@@ -55,6 +68,73 @@ export class Panels {
       this.view.addChild(sprite);
     }
     this.view.addChild(this.g, this.clock, this.info, this.beat);
+
+    const small = (s: string, size = 15) => {
+      const t = text(size, '400');
+      t.text = s;
+      this.view.addChild(t);
+      return t;
+    };
+    this.key = small(`${PITCH[a.key.tonic]} ${a.key.scale.toUpperCase()}${a.freeTime ? '' : `  ${a.beatsPerBar}/4`}`, 24);
+    this.key.anchor.set(1, 0);
+    this.key.position.set(1030, 62);
+    this.titles = [layout.roll, ...layout.panels.map((p) => p.box)].map((b, i) => {
+      const t = small(i ? TITLES[layout.panels[i - 1].kind] : 'PIANO ROLL');
+      if (i) t.position.set(b.x + 8, b.y + 6); else { t.anchor.set(1, 0); t.position.set(b.x + b.w - 8, b.y + 6); }
+      return t;
+    });
+    for (let m = Math.ceil(this.midiLo / 12) * 12; m < this.midiHi; m += 12) this.octaves.push({ text: small(`C${m / 12 - 1}`, 13), midi: m });
+    this.bars = Array.from({ length: 12 }, () => small('', 13));
+    // Beat numbers around the rings, and which colour is which part in the free corners of their square.
+    const { cx, cy, box } = layout.ring, half = box.w / 2;
+    if (!a.freeTime) this.dial = Array.from({ length: a.beatsPerBar }, (_, k) => {
+      const t = small(String(k + 1), 14), ang = (k / a.beatsPerBar) * TAU;
+      t.anchor.set(0.5);
+      t.position.set(cx + 0.965 * half * Math.sin(ang), cy - 0.965 * half * Math.cos(ang));
+      return t;
+    });
+    this.legend = script.rings.map((r, i) => {
+      const corner = Math.floor(i / 2), right = corner % 2 === 1, bottom = corner >= 2, line = i % 2;
+      const t = small(r.role.toUpperCase(), 13), y = bottom ? box.y + box.h - 22 - (1 - line) * 18 : box.y + 4 + line * 18;
+      t.anchor.set(right ? 1 : 0, 0);
+      t.position.set(right ? box.x + box.w - 4 : box.x + 18, y);
+      return { text: t, x: right ? box.x + box.w - 4 - t.width - 15 : box.x + 4, y: y + 3, color: parseInt(script.palette.rings[i].slice(1), 16) };
+    });
+  }
+
+  /** Captions, scale marks and the legend; `show(i)` fades them in with their panels. */
+  private marks(t: number, c: Ink, show: (i: number) => number): void {
+    const { g, a, layout } = this;
+    this.titles.forEach((x, i) => {
+      x.alpha = 0.75 * show(i + 1);
+      if (i) g.rect(x.x - 4, x.y - 2, x.width + 8, x.height + 4).fill({ color: 0xffffff, alpha: 0.55 * show(i + 1) }); // readable over busy drawings
+    });
+    const b = layout.roll, rows = this.midiHi - this.midiLo;
+    for (const o of this.octaves) {
+      o.text.position.set(b.x + 6, b.y + b.h - (o.midi - this.midiLo + 1) * (b.h / rows) - 15);
+      o.text.alpha = 0.6 * show(1);
+    }
+    const seconds = (ROLL_SECONDS * b.w) / 980, from = t - seconds * ROLL_HEAD;
+    let used = 0;
+    a.downbeats.forEach((d, i) => {
+      if (d < from || d > from + seconds - 0.2 || used >= this.bars.length) return;
+      const x = this.bars[used++];
+      this.set(x, String(i + 1));
+      x.position.set(b.x + ((d - from) / seconds) * b.w + 4, b.y + 4);
+      x.alpha = 0.6 * show(1);
+    });
+    for (let i = used; i < this.bars.length; i++) this.bars[i].alpha = 0;
+    const arrive = easeOut((t - this.script.rings[0].visibleFrom) / 0.8), { cx, cy, box } = layout.ring, half = box.w / 2;
+    this.dial.forEach((x, k) => {
+      x.alpha = 0.7 * arrive;
+      const ang = (k / this.dial.length) * TAU;
+      g.moveTo(cx + 0.9 * half * Math.sin(ang), cy - 0.9 * half * Math.cos(ang)).lineTo(cx + 0.935 * half * Math.sin(ang), cy - 0.935 * half * Math.cos(ang));
+    });
+    if (this.dial.length) g.stroke({ width: 2, color: c.ink, alpha: 0.6 * arrive });
+    for (const l of this.legend) {
+      l.text.alpha = 0.75 * arrive;
+      g.rect(l.x, l.y, 10, 10).fill({ color: l.color, alpha: arrive });
+    }
   }
 
   draw(t: number, c: Ink, beatScale: number): void {
@@ -66,6 +146,7 @@ export class Panels {
     layout.panels.forEach(({ kind, box }, i) => {
       if (show(i + 2) > 0) this.draws[kind].call(this, box, t, c, show(i + 2));
     });
+    this.marks(t, c, show);
 
     const p = clamp(t / a.duration), N = 46;
     g.rect(50, 1848, 690, 4).fill({ color: c.ink, alpha: 0.15 });
