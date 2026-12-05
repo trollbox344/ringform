@@ -5,7 +5,7 @@ import { hsl, noteColor, themeHue, vividness } from '../director/palette';
 import type { Media } from '../ui/media';
 import type { AnalysisResult, PitchClass, SceneScript } from '../types';
 import { easeOut, hash } from './easing';
-import { type Box, kindsAfterEdit, type Layout, type PanelKind } from './layout';
+import type { Box, Layout, PanelKind } from './layout';
 
 export interface Ink { ink: number; main: number; sky: number; hue: number }
 type Draw = (b: Box, t: number, c: Ink, alpha: number) => void;
@@ -37,9 +37,6 @@ export class Panels {
   private dial: Text[] = [];
   private legend: { text: Text; x: number; y: number; color: number }[] = [];
   private key: Text;
-  /** Cuts on the hits: section starts, and every 8 bars inside long sections, each on a downbeat. */
-  private edits: number[] = [];
-  private editKinds: PanelKind[][] = [];
   private draws: Record<PanelKind, Draw> = {
     constellation: this.constellation, ridges: this.ridges, strands: this.strands, waveform: this.waveform, spectrum: this.spectrum,
     radar: this.radar, heatmap: this.heatmap, steps: this.steps, keyboard: this.keyboard, energy: this.energy, bubbles: this.bubbles,
@@ -78,13 +75,6 @@ export class Panels {
       this.view.addChild(t);
       return t;
     };
-    for (const sec of a.sections) {
-      const bars = a.downbeats.filter((d) => d >= sec.start - 0.05 && d < sec.end - 0.05);
-      if (sec.start > 0.5) this.edits.push(bars[0] ?? sec.start);
-      for (let i = 8; i < bars.length - 4; i += 8) this.edits.push(bars[i]);
-    }
-    const boxes = layout.panels.map((p) => p.box);
-    this.editKinds = [layout.panels.map((p) => p.kind), ...this.edits.map((_, e) => kindsAfterEdit(script.layoutSeed, e + 1, boxes))];
     this.key = small(`${PITCH[a.key.tonic]} ${a.key.scale.toUpperCase()}${a.freeTime ? '' : `  ${a.beatsPerBar}/4`}`, 24);
     this.key.anchor.set(1, 0);
     this.key.position.set(1030, 62);
@@ -153,14 +143,11 @@ export class Panels {
     const show = (i: number) => easeOut((t - i * 0.2) / 1.2); // panels appear one after another
     if (layout.sky) (this.strip ? this.picture : this.sky).call(this, layout.sky, t, c, show(0));
     this.roll(layout.roll, t, c, show(1));
-    const edit = upperBound(this.edits, t, (x) => x), since = edit ? t - this.edits[edit - 1] : 99, kinds = this.editKinds[edit];
     this.frameBox(layout.roll, c, show(1));
-    layout.panels.forEach(({ box }, i) => {
-      const alpha = show(i + 2) * easeOut(since / 0.25 + 0.15); // a quick fade on each cut
-      if (alpha <= 0) return;
+    layout.panels.forEach(({ kind, box }, i) => { // the panels chosen for this page stay to the end
+      if (show(i + 2) <= 0) return;
       this.frameBox(box, c, show(i + 2));
-      this.draws[kinds[i]].call(this, box, t, c, alpha);
-      if (i + 1 < this.titles.length) this.set(this.titles[i + 1], TITLES[kinds[i]]);
+      this.draws[kind].call(this, box, t, c, show(i + 2));
     });
     this.marks(t, c, show);
 

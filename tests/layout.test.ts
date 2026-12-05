@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AREA, type Box, fitRatio, kindsAfterEdit, makeLayout, RING_REACH } from '../src/render/layout';
+import { AREA, type Box, fitRatio, makeLayout, RING_REACH } from '../src/render/layout';
 
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
 
@@ -63,18 +63,6 @@ describe('layout', () => {
     expect(new Set(ls.map((l) => l.template))).toEqual(new Set(['editorial', 'columns', 'grid']));
     expect(new Set(ls.map((l) => l.frame))).toEqual(new Set(['line', 'card', 'corners', 'none']));
     expect(new Set(Array.from({ length: 100 }, (_, i) => makeLayout(i, 0.5625).template))).toEqual(new Set(['editorial'])); // portraits
-  });
-  it('picks fresh, distinct, shape-fitted kinds on each cut', () => {
-    const round = new Set(['radar', 'wheel', 'vector', 'constellation', 'bubbles']), skew = (b: Box) => Math.abs(Math.log(b.w / b.h));
-    const boxes = makeLayout(9).panels.map((p) => p.box);
-    const cuts = Array.from({ length: 6 }, (_, e) => kindsAfterEdit(9, e + 1, boxes));
-    for (const k of cuts) {
-      expect(new Set(k).size).toBe(boxes.length);
-      const r = boxes.filter((_, i) => round.has(k[i])), o = boxes.filter((_, i) => !round.has(k[i]));
-      if (r.length && o.length) expect(Math.max(...r.map(skew))).toBeLessThanOrEqual(Math.min(...o.map(skew)) + 1e-9);
-    }
-    expect(new Set(cuts.map((k) => k.join())).size).toBeGreaterThan(3);
-    expect(kindsAfterEdit(9, 2, boxes)).toEqual(kindsAfterEdit(9, 2, boxes));
   });
   it('uses every count from 5 to 7', () => {
     expect(new Set(Array.from({ length: 200 }, (_, i) => makeLayout(i).panels.length + 2))).toEqual(new Set([5, 6, 7]));

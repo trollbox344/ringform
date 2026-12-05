@@ -9,7 +9,7 @@ import { fitRatio } from './render/layout';
 import { Renderer } from './render/Renderer';
 import type { AnalysisResult, SceneScript } from './types';
 import { initDrop, initPicker } from './ui/DropZone';
-import { closeMedia, loadMedia, type Media } from './ui/media';
+import { closeMedia, isVideo, loadMedia, type Media } from './ui/media';
 import { Player } from './ui/Player';
 import { drawWave, Progress } from './ui/Progress';
 
@@ -109,13 +109,23 @@ function showScene(): void {
   document.body.classList.add('ready');
 }
 
+/** The first frame as an object URL, for the start screen's preview. */
+function firstFrameUrl(m: Media): string {
+  const { image } = m.frames[0], c = document.createElement('canvas');
+  c.width = image.width;
+  c.height = image.height;
+  c.getContext('2d')!.drawImage(image, 0, 0);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
 async function setMedia(file: File | null): Promise<void> {
   if (exporting) {
     message.textContent = '영상을 만드는 동안에는 이미지를 바꿀 수 없습니다.';
     return;
   }
-  const id = ++mediaJob;
+  const id = ++mediaJob, shown = $('mediaName').textContent;
   try {
+    if (file) $('mediaName').textContent = `${file.name} 불러오는 중…`; // videos take a moment to decode
     const next = file ? await loadMedia(file) : undefined;
     if (id !== mediaJob || exporting) {
       if (next) closeMedia(next);
@@ -126,14 +136,16 @@ async function setMedia(file: File | null): Promise<void> {
     if (renderer) showScene(); // on the setup screen the image just waits
     if (old) closeMedia(old); // only after the scene drawing from it is gone
     URL.revokeObjectURL(stripUrl);
-    stripUrl = file ? URL.createObjectURL(file) : '';
+    stripUrl = file ? (isVideo(file) ? firstFrameUrl(next!) : URL.createObjectURL(file)) : ''; // CSS cannot show a video
     document.documentElement.style.setProperty('--strip', file ? `url("${stripUrl}")` : '');
     document.documentElement.style.setProperty('--ratio', next ? String(fitRatio(next.aspect)) : '');
     $('mediaName').textContent = file ? file.name : '';
     $('mediaClear').hidden = !file;
     message.textContent = '';
   } catch (e) {
-    if (id === mediaJob) message.textContent = e instanceof UserError ? e.message : '이미지를 넣지 못했습니다.';
+    if (id !== mediaJob) return;
+    $('mediaName').textContent = shown;
+    message.textContent = e instanceof UserError ? e.message : '이미지를 넣지 못했습니다.';
   }
 }
 
@@ -177,7 +189,7 @@ async function save(file: File, audio: AudioBuffer, script: SceneScript, r: Rend
 
 initPicker($<HTMLInputElement>('file'), (f) => void open(f));
 initPicker($<HTMLInputElement>('media'), (f) => void setMedia(f));
-initDrop((f) => void (f.type.startsWith('image/') ? setMedia(f) : open(f)));
+initDrop((f) => void (f.type.startsWith('image/') || isVideo(f) ? setMedia(f) : open(f)));
 // Back to the choices; the analysed song is kept so that only a new picture has to be made.
 backBtn.onclick = () => {
   player?.pause(); // first: seeking while playing would resume

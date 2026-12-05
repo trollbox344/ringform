@@ -39,12 +39,6 @@ export function assignKinds(boxes: Box[], kinds: PanelKind[]): PanelKind[] {
   return out;
 }
 
-/** The panels' kinds after the `edit`-th cut: a fresh, seeded pick, fitted to the same boxes. */
-export function kindsAfterEdit(seed: number, edit: number, boxes: Box[]): PanelKind[] {
-  const picked = PANEL_KINDS.map((k, i) => ({ k, r: hash(seed, edit, 777 + i) })).sort((a, b) => a.r - b.r).slice(0, boxes.length).map((x) => x.k);
-  return assignKinds(boxes, picked);
-}
-
 export function makeLayout(seed: number, aspect?: number): Layout {
   let n = 0;
   const rand = () => hash(seed, n++, 913);
