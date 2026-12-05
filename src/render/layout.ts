@@ -10,6 +10,8 @@ export interface Layout {
   roll: Box;
   sky: Box | null; // the sky strip, or the user's image at its own proportions
   panels: { kind: PanelKind; box: Box }[];
+  template: 'editorial' | 'columns' | 'grid';
+  frame: 'line' | 'card' | 'corners' | 'none'; // how every panel is framed
 }
 
 /** Radius of everything the ring scene draws, in world units, at the largest zoom pulse. */
@@ -27,6 +29,21 @@ export const AREA: Box = { x: 50, y: 115, w: 980, h: 1690 };
  * The picture then fills the box and the overflow is cropped, so any image fits.
  */
 export const fitRatio = (aspect: number) => (aspect >= 2.6 ? Math.min(aspect, 3.6) : Math.min(1.8, Math.max(0.6, aspect)));
+
+const ROUND = new Set<PanelKind>(['radar', 'wheel', 'vector', 'constellation', 'bubbles']);
+/** Gives the round kinds to the squarest boxes and the wide ones to the long boxes, so each drawing fills its box. */
+export function assignKinds(boxes: Box[], kinds: PanelKind[]): PanelKind[] {
+  const skew = (b: Box) => Math.abs(Math.log(b.w / b.h)), order = boxes.map((_, i) => i).sort((a, b) => skew(boxes[a]) - skew(boxes[b]));
+  const ordered = [...kinds.filter((k) => ROUND.has(k)), ...kinds.filter((k) => !ROUND.has(k))], out: PanelKind[] = [];
+  order.forEach((box, i) => { out[box] = ordered[i]; });
+  return out;
+}
+
+/** The panels' kinds after the `edit`-th cut: a fresh, seeded pick, fitted to the same boxes. */
+export function kindsAfterEdit(seed: number, edit: number, boxes: Box[]): PanelKind[] {
+  const picked = PANEL_KINDS.map((k, i) => ({ k, r: hash(seed, edit, 777 + i) })).sort((a, b) => a.r - b.r).slice(0, boxes.length).map((x) => x.k);
+  return assignKinds(boxes, picked);
+}
 
 export function makeLayout(seed: number, aspect?: number): Layout {
   let n = 0;
@@ -59,6 +76,62 @@ export function makeLayout(seed: number, aspect?: number): Layout {
 
   const ratio = aspect && fitRatio(aspect);
   const left = rand() < 0.5;
+  const frame = (['line', 'card', 'corners', 'none'] as const)[int(0, 3)];
+  /** Round panels go to the squarest boxes and wide ones to the long boxes, so each drawing fills its box. */
+  const finish = (template: Layout['template']): Layout => {
+    assignKinds(panels.map((p) => p.box), panels.map((p) => p.kind)).forEach((k, i) => { panels[i].kind = k; });
+    return { ring: { box: ring, cx: ring.x + ring.w / 2, cy: ring.y + ring.h / 2, scale: ring.w / 2 / RING_REACH }, roll, sky, panels, template, frame };
+  };
+
+  // Two other arrangements seen in the references; portraits always use the editorial one.
+  const pickTemplate = rand();
+  if (!(ratio && ratio < 0.9) && pickTemplate < 0.3) {
+    // Columns: a wide column with the lead (or image), the piano roll and maybe a row of panels; a narrow one with
+    // the rings above a tight stack.
+    const s = between(340, 420), L = AREA.w - s - 60, narrowLeft = rand() < 0.5; // 60: a clear gutter between the columns
+    const lx = narrowLeft ? AREA.x + s + 60 : AREA.x, rx = narrowLeft ? AREA.x : AREA.x + L + 60;
+    const lead = ratio ? 0 : 1, stack = Math.min(3, Math.max(2, minis - lead - int(0, 2))), below = minis - lead - stack;
+    const heroH = ratio ? Math.min(560, L / ratio) : between(380, 480), rollH = between(260, 330);
+    const room = AREA.h - heroH - rollH - 2 * 36, belowH = below ? Math.min(room, between(260, 380)) : 0;
+    const extra = room - belowH - (below ? 0 : -36); // left over in the wide column
+    const heroAt = AREA.y, grownHero = ratio ? heroH : heroH + extra / 2, grownRoll = rollH + (ratio ? extra : extra / 2);
+    if (ratio) {
+      const w = heroH * ratio;
+      sky = { x: narrowLeft ? lx + L - w : lx, y: heroAt, w, h: heroH };
+    } else place({ x: lx, y: heroAt, w: L, h: grownHero });
+    roll = { x: lx, y: heroAt + grownHero + 36, w: L, h: grownRoll };
+    if (below) {
+      const by = roll.y + roll.h + 36, bw = (L - (below - 1) * TIGHT) / below;
+      for (let i = 0; i < below; i++) place({ x: lx + i * (bw + TIGHT), y: by, w: bw, h: AREA.y + AREA.h - by });
+    }
+    const size = Math.min(s, 0.95 * Math.sqrt(Math.max(L * grownHero, L * grownRoll)), 440), ringTop = rand() < 0.7;
+    const stackH = AREA.h - size - 36; // both columns reach the foot
+    ring = { x: rx + (s - size) / 2, y: ringTop ? AREA.y : AREA.y + stackH + 36, w: size, h: size };
+    column(rx, ringTop ? AREA.y + size + 36 : AREA.y, s, stackH, stack);
+    return finish('columns');
+  }
+  if (!ratio && pickTemplate < 0.55) {
+    // Grid: the piano roll, a row with the rings and one panel, and two rows of panels, all rows alike in height.
+    const rollH = between(240, 300), rowH = (AREA.h - rollH - 3 * 56) / 3, rest = minis - 1, firstRow = Math.ceil(rest / 2);
+    const rows = shuffle([
+      (y: number) => { roll = { x: AREA.x, y, w: AREA.w, h: rollH }; return rollH; },
+      (y: number) => { ringIn(y); return rowH; },
+      (y: number) => { evenRow(y, firstRow); return rowH; },
+      (y: number) => { evenRow(y, rest - firstRow); return rowH; },
+    ]);
+    const size = Math.min(rowH, 440, 0.95 * Math.sqrt(AREA.w * rollH)), ringLeft = rand() < 0.5;
+    function ringIn(y: number) {
+      ring = { x: ringLeft ? AREA.x : AREA.x + AREA.w - size, y: y + (rowH - size) / 2, w: size, h: size };
+      place({ x: ringLeft ? AREA.x + size + 30 : AREA.x, y, w: AREA.w - size - 30, h: rowH });
+    }
+    function evenRow(y: number, count: number) {
+      const w = (AREA.w - (count - 1) * 30) / count;
+      for (let i = 0; i < count; i++) place({ x: AREA.x + i * (w + 30), y, w, h: rowH });
+    }
+    let y = AREA.y;
+    for (const r of rows) y += r(y) + 56; // wider row gaps than the editorial layout: the grid reads as separate tiles
+    return finish('grid');
+  }
   if (ratio && ratio < 0.9) {
     // Portrait at one edge; beside it a few small panels over the piano roll.
     const maxH = Math.min(950, 520 / ratio), h0 = Math.min(between(560, 700), maxH); // the image is at most 520 wide
@@ -139,10 +212,5 @@ export function makeLayout(seed: number, aspect?: number): Layout {
     b.build(y, b.h);
     y += b.h + gap;
   }
-  // Round panels go to the squarest boxes and wide ones to the long boxes, so each drawing fills its box.
-  const round = new Set<PanelKind>(['radar', 'wheel', 'vector', 'constellation', 'bubbles']);
-  const used = panels.map((p) => p.kind), byShape = [...panels].sort((a, b) => Math.abs(Math.log(a.box.w / a.box.h)) - Math.abs(Math.log(b.box.w / b.box.h)));
-  const ordered = [...used.filter((k) => round.has(k)), ...used.filter((k) => !round.has(k))];
-  byShape.forEach((p, i) => { p.kind = ordered[i]; });
-  return { ring: { box: ring, cx: ring.x + ring.w / 2, cy: ring.y + ring.h / 2, scale: ring.w / 2 / RING_REACH }, roll, sky, panels };
+  return finish('editorial');
 }

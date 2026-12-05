@@ -5,7 +5,7 @@ import { hsl, noteColor, themeHue, vividness } from '../director/palette';
 import type { Media } from '../ui/media';
 import type { AnalysisResult, PitchClass, SceneScript } from '../types';
 import { easeOut, hash } from './easing';
-import type { Box, Layout, PanelKind } from './layout';
+import { type Box, kindsAfterEdit, type Layout, type PanelKind } from './layout';
 
 export interface Ink { ink: number; main: number; sky: number; hue: number }
 type Draw = (b: Box, t: number, c: Ink, alpha: number) => void;
@@ -37,6 +37,9 @@ export class Panels {
   private dial: Text[] = [];
   private legend: { text: Text; x: number; y: number; color: number }[] = [];
   private key: Text;
+  /** Cuts on the hits: section starts, and every 8 bars inside long sections, each on a downbeat. */
+  private edits: number[] = [];
+  private editKinds: PanelKind[][] = [];
   private draws: Record<PanelKind, Draw> = {
     constellation: this.constellation, ridges: this.ridges, strands: this.strands, waveform: this.waveform, spectrum: this.spectrum,
     radar: this.radar, heatmap: this.heatmap, steps: this.steps, keyboard: this.keyboard, energy: this.energy, bubbles: this.bubbles,
@@ -75,6 +78,13 @@ export class Panels {
       this.view.addChild(t);
       return t;
     };
+    for (const sec of a.sections) {
+      const bars = a.downbeats.filter((d) => d >= sec.start - 0.05 && d < sec.end - 0.05);
+      if (sec.start > 0.5) this.edits.push(bars[0] ?? sec.start);
+      for (let i = 8; i < bars.length - 4; i += 8) this.edits.push(bars[i]);
+    }
+    const boxes = layout.panels.map((p) => p.box);
+    this.editKinds = [layout.panels.map((p) => p.kind), ...this.edits.map((_, e) => kindsAfterEdit(script.layoutSeed, e + 1, boxes))];
     this.key = small(`${PITCH[a.key.tonic]} ${a.key.scale.toUpperCase()}${a.freeTime ? '' : `  ${a.beatsPerBar}/4`}`, 24);
     this.key.anchor.set(1, 0);
     this.key.position.set(1030, 62);
@@ -143,8 +153,14 @@ export class Panels {
     const show = (i: number) => easeOut((t - i * 0.2) / 1.2); // panels appear one after another
     if (layout.sky) (this.strip ? this.picture : this.sky).call(this, layout.sky, t, c, show(0));
     this.roll(layout.roll, t, c, show(1));
-    layout.panels.forEach(({ kind, box }, i) => {
-      if (show(i + 2) > 0) this.draws[kind].call(this, box, t, c, show(i + 2));
+    const edit = upperBound(this.edits, t, (x) => x), since = edit ? t - this.edits[edit - 1] : 99, kinds = this.editKinds[edit];
+    this.frameBox(layout.roll, c, show(1));
+    layout.panels.forEach(({ box }, i) => {
+      const alpha = show(i + 2) * easeOut(since / 0.25 + 0.15); // a quick fade on each cut
+      if (alpha <= 0) return;
+      this.frameBox(box, c, show(i + 2));
+      this.draws[kinds[i]].call(this, box, t, c, alpha);
+      if (i + 1 < this.titles.length) this.set(this.titles[i + 1], TITLES[kinds[i]]);
     });
     this.marks(t, c, show);
 
@@ -185,8 +201,18 @@ export class Panels {
     for (let i = upperBound(notes, to, (n) => n.start) - 1; i >= 0 && notes[i].start > from - 6; i--) if (notes[i].end >= from) out.push(notes[i]);
     return out;
   }
-  private outline(b: Box, c: Ink, alpha: number): void {
-    this.g.rect(b.x, b.y, b.w, b.h).stroke({ width: HAIR, color: c.ink, alpha: 0.22 * alpha });
+  /** The page's frame style for one panel. */
+  private frameBox(b: Box, c: Ink, alpha: number): void {
+    const { g } = this;
+    if (this.layout.frame === 'line') g.rect(b.x, b.y, b.w, b.h).stroke({ width: HAIR, color: c.ink, alpha: 0.22 * alpha });
+    else if (this.layout.frame === 'card') g.roundRect(b.x, b.y, b.w, b.h, 6).fill({ color: 0xffffff, alpha: 0.5 * alpha });
+    else if (this.layout.frame === 'corners') {
+      const k = Math.min(18, b.w / 4, b.h / 4);
+      for (const [x, y, dx, dy] of [[b.x, b.y, 1, 1], [b.x + b.w, b.y, -1, 1], [b.x, b.y + b.h, 1, -1], [b.x + b.w, b.y + b.h, -1, -1]]) {
+        g.moveTo(x + dx * k, y).lineTo(x, y).lineTo(x, y + dy * k);
+      }
+      g.stroke({ width: 2, color: c.ink, alpha: 0.5 * alpha });
+    }
   }
 
   // ───── panels ─────
@@ -205,7 +231,6 @@ export class Panels {
       this.strip!.shown = i;
     }
     sprite.alpha = alpha;
-    this.outline(b, c, alpha);
   }
 
   /** Sky strip: drifting clouds, a horizon that follows loudness, and kick ripples. */
@@ -250,7 +275,6 @@ export class Panels {
       g.rect(x0, Y(n.midi) - (h - rowH) / 2, Math.max(3, x1 - x0), h)
         .fill({ color: this.note(n.midi, c), alpha: alpha * (on ? 1 : n.end <= t ? 0.35 : 0.65) });
     }
-    this.outline(b, c, alpha);
     g.rect(b.x + b.w * ROLL_HEAD - 2, b.y - 8, 4, b.h + 16).fill({ color: c.ink, alpha });
   }
 
@@ -329,7 +353,6 @@ export class Panels {
       }
       g.fill({ color: past ? c.ink : c.main, alpha: alpha * (past ? 0.75 : 0.5) });
     }
-    this.outline(b, c, alpha);
     g.moveTo(b.x + b.w / 2, b.y).lineTo(b.x + b.w / 2, b.y + b.h).stroke({ width: HAIR, color: c.main, alpha });
   }
 
@@ -339,7 +362,6 @@ export class Panels {
       .fill({ color: this.themed(i / spec.length, c, 0.46), alpha: 0.9 * alpha }));
     for (let i = 1; i < 4; i++) g.moveTo(b.x, b.y + (i / 4) * b.h).lineTo(b.x + b.w, b.y + (i / 4) * b.h);
     g.stroke({ width: 1, color: c.ink, alpha: 0.1 * alpha });
-    this.outline(b, c, alpha);
   }
 
   /** Twelve pitch classes around a circle, in fifths. */
@@ -423,7 +445,6 @@ export class Panels {
       g.rect(b.x + (i / n) * b.w, b.y + b.h - h, b.w / n - 0.8, h).fill({ color: this.themed(i / n, c, 0.48), alpha: alpha * (i / n <= p ? 0.95 : 0.3) });
     });
     g.moveTo(b.x + p * b.w, b.y).lineTo(b.x + p * b.w, b.y + b.h).stroke({ width: 2, color: c.ink, alpha });
-    this.outline(b, c, alpha);
   }
 
   /** Every drum hit releases a bubble. */
@@ -475,7 +496,6 @@ export class Panels {
       }
       g.stroke({ width: 2, color: c.main, alpha: alpha * a });
     }
-    this.outline(b, c, alpha);
   }
 
   /** The two strongest pitch classes drawn against each other: steady figures for consonant intervals. */
